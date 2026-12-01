@@ -1,0 +1,33 @@
+{
+  "name": "in-store-equipment-inventory-service",
+  "version": "1.0.0",
+  "description": "",
+  "main": "main.js",
+  "scripts": {
+    "start": "node main.js",
+    "dev": "node --watch main.js",
+    "check": "node --check main.js && node --check db.js && node --check healthcheck.js && node --check src/config.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MyRuicH/In-Store-Equipment-Inventory-Service.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/MyRuicH/In-Store-Equipment-Inventory-Service/issues"
+  },
+  "homepage": "https://github.com/MyRuicH/In-Store-Equipment-Inventory-Service#readme",
+  "dependencies": {
+    "commander": "^15.1.0",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "pg-promise": "^12.9.0",
+    "swagger-ui-express": "^5.0.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  }
+}

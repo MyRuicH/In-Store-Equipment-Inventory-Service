@@ -1,0 +1,31 @@
+import pgPromise from 'pg-promise';
+
+export function connectDatabase(env) {
+  const required = ['DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD'];
+  for (const name of required) {
+    if (!env[name]) {
+      throw new Error(`Missing environment variable ${name}.`);
+    }
+  }
+
+  const port = Number(env.DB_PORT);
+  if (!/^\d+$/.test(env.DB_PORT) || port < 1 || port > 65535) {
+    throw new Error('DB_PORT must be an integer from 1 to 65535.');
+  }
+
+  const pgp = pgPromise();
+  const db = pgp({
+    host: env.DB_HOST,
+    port,
+    database: env.DB_NAME,
+    user: env.DB_USER,
+    password: env.DB_PASSWORD,
+    connectionTimeoutMillis: 2000,
+    query_timeout: 2000,
+  });
+
+  return {
+    check: () => db.none('SELECT 1 FROM public.equipment LIMIT 0'),
+    close: () => pgp.end(),
+  };
+}

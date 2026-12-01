@@ -1,0 +1,52 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: "${DB_NAME:?Set DB_NAME in .env}"
+      POSTGRES_USER: "${DB_USER:?Set DB_USER in .env}"
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?Set DB_PASSWORD in .env}"
+    command: ["postgres", "-p", "${DB_PORT:?Set DB_PORT in .env}"]
+    ports:
+      - "${DB_PUBLISHED_PORT:?Set DB_PUBLISHED_PORT in .env}:${DB_PORT}"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p ${DB_PORT} -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  server:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: "${DB_HOST:?Set DB_HOST in .env}"
+      DB_PORT: "${DB_PORT:?Set DB_PORT in .env}"
+      DB_NAME: "${DB_NAME:?Set DB_NAME in .env}"
+      DB_USER: "${DB_USER:?Set DB_USER in .env}"
+      DB_PASSWORD: "${DB_PASSWORD:?Set DB_PASSWORD in .env}"
+    command:
+      - node
+      - main.js
+      - --host
+      - "${SERVER_HOST:?Set SERVER_HOST in .env}"
+      - --port
+      - "${SERVER_PORT:?Set SERVER_PORT in .env}"
+      - --photos
+      - "${PHOTOS_DIR:?Set PHOTOS_DIR in .env}"
+    ports:
+      - "${SERVER_PUBLISHED_PORT:?Set SERVER_PUBLISHED_PORT in .env}:${SERVER_PORT}"
+    volumes:
+      - "./img:/app/img"
+    healthcheck:
+      test: ["CMD", "node", "healthcheck.js", "${SERVER_HOST}", "${SERVER_PORT}"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  postgres_data:

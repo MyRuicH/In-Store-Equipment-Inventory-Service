@@ -1,0 +1,10 @@
+**
+!package.json
+!package-lock.json
+!main.js
+!db.js
+!healthcheck.js
+!src/
+!src/**
+!frontend/
+!frontend/**
