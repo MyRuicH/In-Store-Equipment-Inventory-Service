@@ -65,7 +65,7 @@ paths:
           schema: { $ref: '#/components/schemas/ProductCode' }
         - name: includePhoto
           in: query
-          description: Requires id. Omit when the checkbox is unchecked.
+          description: Requires id. Omit when the checkbox is unchecked. The result includes a photo link only when this is on and a photo exists.
           schema: { type: string, enum: ['on'] }
       responses:
         '200':
@@ -94,7 +94,7 @@ paths:
           schema: { $ref: '#/components/schemas/ProductCode' }
         - name: includePhoto
           in: query
-          description: Requires id. Omit when the checkbox is unchecked.
+          description: Requires id. Omit when the checkbox is unchecked. The result includes a photo link only when this is on and a photo exists.
           schema: { type: string, enum: ['on'] }
       responses:
         '200':
@@ -210,6 +210,7 @@ paths:
     put:
       operationId: replaceEquipmentPhoto
       summary: Create or replace the equipment photo
+      description: After a replacement succeeds, the previous photo file is removed.
       requestBody:
         required: true
         content:
@@ -296,6 +297,7 @@ components:
       type: string
       minLength: 1
       pattern: '\S'
+      description: Leading and trailing whitespace is removed before storing the name.
       example: Gaming laptop
     Equipment:
       type: object
@@ -326,7 +328,7 @@ components:
     Photo:
       type: string
       format: binary
-      description: JPEG or PNG, up to 5 MiB.
+      description: JPEG or PNG, up to 5 MiB. The format is determined from the uploaded bytes.
     PhotoUpload:
       type: object
       required: [photo]

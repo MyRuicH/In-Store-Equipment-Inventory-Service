@@ -7,6 +7,54 @@ import express from 'express';
 import { connectDatabase } from './db.js';
 
 const photosDirectory = fileURLToPath(new URL('./img', import.meta.url));
+const productCodePattern = /^[A-Z][0-9]{2}$/;
+
+class ApiError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function invalidInput(message) {
+  return new ApiError(400, 'INVALID_INPUT', message);
+}
+
+function notFound(message = 'Resource not found') {
+  return new ApiError(404, 'NOT_FOUND', message);
+}
+
+function requireProductCode(code) {
+  if (typeof code !== 'string' || !productCodePattern.test(code)) {
+    throw invalidInput('Use a product code such as L01.');
+  }
+  return code;
+}
+
+function equipmentJson({ product_code, inventory_name, description, photo_filename }) {
+  return {
+    product_code,
+    inventory_name,
+    description,
+    photo_url: photo_filename ? `/equipment/${product_code}/photo` : null,
+  };
+}
+
+async function requireEquipment(database, code) {
+  const equipment = await database.findEquipment(code);
+  if (!equipment) {
+    throw notFound('Equipment not found.');
+  }
+  return equipment;
+}
+
+function methodNotAllowed(methods) {
+  return (_request, response) => {
+    response.set('Allow', methods.join(', '));
+    throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'Method not supported for this path');
+  };
+}
 
 const program = new Command()
   .name('In-Store-Equipment-Inventory-Service')
@@ -44,7 +92,7 @@ try {
   await database.check();
 
   const app = express();
-  app.get('/health', async (_request, response) => {
+  app.route('/health').get(async (_request, response) => {
     response.set('Cache-Control', 'no-store');
     try {
       await database.check();
@@ -52,6 +100,38 @@ try {
     } catch {
       response.status(503).json({ status: 'unavailable' });
     }
+  }).all(methodNotAllowed(['GET', 'HEAD']));
+
+  app.route('/equipment').get(async (_request, response) => {
+    const equipment = await database.listEquipment();
+    response.json(equipment.map(equipmentJson));
+  }).all(methodNotAllowed(['GET', 'HEAD']));
+
+  const equipmentRoute = app.route('/equipment/:id');
+  equipmentRoute.get(async (request, response) => {
+    const code = requireProductCode(request.params.id);
+    response.json(equipmentJson(await requireEquipment(database, code)));
+  }).all(methodNotAllowed(['GET', 'HEAD']));
+
+  app.use(() => {
+    throw notFound();
+  });
+
+  app.use((error, _request, response, next) => {
+    if (response.headersSent) {
+      return next(error);
+    }
+    if (error instanceof URIError && error.status === 400) {
+      error = invalidInput('Invalid URL parameter.');
+    }
+    if (error instanceof ApiError) {
+      const { status, code, message } = error;
+      return response.status(status).json({ error: { code, message } });
+    }
+    console.error(error);
+    return response.status(500).json({
+      error: { code: 'INTERNAL_ERROR', message: 'Internal server error' },
+    });
   });
 
   app.listen(port, host, (error) => {

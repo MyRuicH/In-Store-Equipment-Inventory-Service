@@ -26,6 +26,16 @@ export function connectDatabase(env) {
 
   return {
     check: () => db.none('SELECT 1 FROM public.equipment LIMIT 0'),
+    listEquipment: () => db.any(`
+      SELECT product_code, inventory_name, description, photo_filename
+      FROM public.equipment
+      ORDER BY product_code
+    `),
+    findEquipment: (code) => db.oneOrNone(`
+      SELECT product_code, inventory_name, description, photo_filename
+      FROM public.equipment
+      WHERE product_code = $1
+    `, [code]),
     close: () => pgp.end(),
   };
 }
