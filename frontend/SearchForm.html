@@ -1,13 +1,18 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Inventory Search</title>
+</head>
 <body>
     <h1>Inventory Search</h1>
     <form action="/search" method="GET">
         <label for="id">ID:</label>
-        <input type="text" id="id" name="id" required>
-        <input type="checkbox" id="includePhoto" name="includePhoto">
-        <label for="includePhoto">Include photo in description</label>
+        <input type="text" id="id" name="id" pattern="[A-Z][0-9]{2}" placeholder="L01" required>
+        <input type="checkbox" id="includePhoto" name="includePhoto" value="on">
+        <label for="includePhoto">Include a link to the photo</label>
         <button type="submit">Search</button>
     </form>
+    <!-- search result -->
 </body>
 </html>

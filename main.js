@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { isIP } from 'node:net';
 import { normalize, parse, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +7,9 @@ import express from 'express';
 import { connectDatabase } from './db.js';
 
 const photosDirectory = fileURLToPath(new URL('./img', import.meta.url));
+const searchForm = new URL('./frontend/SearchForm.html', import.meta.url);
 const productCodePattern = /^[A-Z][0-9]{2}$/;
+const htmlEntities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
 class ApiError extends Error {
   constructor(status, code, message) {
@@ -54,6 +56,32 @@ function methodNotAllowed(methods) {
     response.set('Allow', methods.join(', '));
     throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'Method not supported for this path');
   };
+}
+
+function escapeHtml(value) {
+  return value.replace(/[&<>"']/g, (character) => htmlEntities[character]);
+}
+
+async function searchResult(database, { id, includePhoto }) {
+  if (id === undefined && includePhoto === undefined) {
+    return '';
+  }
+  if (includePhoto !== undefined && includePhoto !== 'on') {
+    throw invalidInput('Use includePhoto=on or omit it.');
+  }
+
+  const code = requireProductCode(id);
+  const item = equipmentJson(await requireEquipment(database, code));
+  const description = item.description ?? 'No description provided.';
+  const photo = includePhoto === 'on' && item.photo_url
+    ? `<p><a href="${escapeHtml(item.photo_url)}">View photo</a></p>`
+    : '';
+
+  return `<section aria-labelledby="search-result">
+    <h2 id="search-result">${escapeHtml(item.inventory_name)} (${item.product_code})</h2>
+    <p>${escapeHtml(description)}</p>
+    ${photo}
+  </section>`;
 }
 
 const program = new Command()
@@ -111,6 +139,21 @@ try {
   equipmentRoute.get(async (request, response) => {
     const code = requireProductCode(request.params.id);
     response.json(equipmentJson(await requireEquipment(database, code)));
+  }).all(methodNotAllowed(['GET', 'HEAD']));
+
+  app.route('/search').get(async (request, response) => {
+    const form = await readFile(searchForm, 'utf8');
+    let result;
+    try {
+      result = await searchResult(database, request.query);
+    } catch (error) {
+      if (!(error instanceof ApiError)) {
+        throw error;
+      }
+      response.status(error.status);
+      result = `<p role="alert">${escapeHtml(error.message)}</p>`;
+    }
+    response.type('html').send(form.replace('<!-- search result -->', () => result));
   }).all(methodNotAllowed(['GET', 'HEAD']));
 
   app.use(() => {
