@@ -7,6 +7,7 @@ try {
     throw new Error('Usage: node healthcheck.js <host> <port>');
   }
 
+  // Перетворюємо адресу прив’язки на локальну адресу для HTTP-запиту.
   let host = bindHost;
   if (host === '0.0.0.0') {
     host = '127.0.0.1';
@@ -17,6 +18,7 @@ try {
     host = `[${host}]`;
   }
 
+  // Healthcheck контейнера чекає на HTTP 200 до завершення тайм-ауту.
   const response = await fetch(`http://${host}:${port}/health`, {
     signal: AbortSignal.timeout(4500),
     redirect: 'error',

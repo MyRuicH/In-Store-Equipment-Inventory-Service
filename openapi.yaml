@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: In-Store Equipment Inventory Service
   version: 1.0.0
-  description: API contract for Part 2. Inventory operations and Swagger UI are planned for Part 3.
+  description: Inventory operations, server readiness, browser forms, and interactive documentation.
 servers:
   - url: /
 x-routing-errors:

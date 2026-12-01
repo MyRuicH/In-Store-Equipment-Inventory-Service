@@ -5,7 +5,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
-COPY main.js db.js healthcheck.js ./
+COPY main.js db.js healthcheck.js openapi.yaml ./
 COPY src/ ./src/
 COPY frontend/ ./frontend/
 

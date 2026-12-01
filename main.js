@@ -14,12 +14,14 @@ const registerForm = new URL('./frontend/RegisterForm.html', import.meta.url);
 const productCodePattern = /^[A-Z][0-9]{2}$/;
 const htmlEntities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const photoLimit = 5 * 1024 * 1024;
+// Сигнатури JPEG і PNG визначають тип незалежно від розширення файла.
 const photoFormats = [
   { signature: Buffer.from([0xff, 0xd8, 0xff]), extension: 'jpg', mediaType: 'image/jpeg' },
   { signature: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), extension: 'png', mediaType: 'image/png' },
 ];
 
 class ApiError extends Error {
+  // Зберігає HTTP-статус і код помилки для відповіді API.
   constructor(status, code, message) {
     super(message);
     this.status = status;
@@ -27,18 +29,22 @@ class ApiError extends Error {
   }
 }
 
+// Створює помилку для некоректних вхідних даних.
 function invalidInput(message) {
   return new ApiError(400, 'INVALID_INPUT', message);
 }
 
+// Створює помилку для відсутнього ресурсу.
 function notFound(message = 'Resource not found') {
   return new ApiError(404, 'NOT_FOUND', message);
 }
 
+// Створює помилку для непідтримуваного формату.
 function unsupportedMedia(message = 'Unsupported request or photo format') {
   return new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE', message);
 }
 
+// Перевіряє формат коду позиції.
 function requireProductCode(code) {
   if (typeof code !== 'string' || !productCodePattern.test(code)) {
     throw invalidInput('Use a product code such as L01.');
@@ -46,6 +52,7 @@ function requireProductCode(code) {
   return code;
 }
 
+// Обрізає пробіли і відхиляє порожню назву.
 function requireInventoryName(value) {
   if (typeof value !== 'string' || !value.trim()) {
     throw invalidInput('Inventory name is required.');
@@ -53,6 +60,7 @@ function requireInventoryName(value) {
   return value.trim();
 }
 
+// Порівнює тип запиту без параметрів заголовка.
 function requireContentType(request, expected) {
   const contentType = request.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase();
   if (contentType !== expected) {
@@ -60,6 +68,7 @@ function requireContentType(request, expected) {
   }
 }
 
+// Перевіряє поля PATCH і зберігає різницю між пропущеним описом та null.
 function equipmentUpdate(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw invalidInput('Send a JSON object with an inventory_name or description.');
@@ -77,6 +86,7 @@ function equipmentUpdate(body) {
   return body;
 }
 
+// Перетворює потік Express на FormData засобами Node.js.
 async function readMultipart(request) {
   requireContentType(request, 'multipart/form-data');
   const formRequest = new Request('http://localhost', {
@@ -92,6 +102,7 @@ async function readMultipart(request) {
   }
 }
 
+// Повертає одне значення поля і відхиляє дублікати.
 function formField(form, name) {
   const fields = form.getAll(name);
   if (fields.length > 1) {
@@ -100,10 +111,12 @@ function formField(form, name) {
   return fields[0];
 }
 
+// Визначає формат за сигнатурою байтів.
 function photoFormat(buffer) {
   return photoFormats.find(({ signature }) => buffer.subarray(0, signature.length).equals(signature));
 }
 
+// Перевіряє наявність, розмір і формат фото та повертає Buffer.
 async function readUpload(form, required = false) {
   const file = formField(form, 'photo');
   if (file === undefined || (file instanceof File && file.name === '' && file.size === 0)) {
@@ -126,12 +139,14 @@ async function readUpload(form, required = false) {
   return { buffer, extension: format.extension };
 }
 
+// Прибирає файл, якщо його назва записана в БД.
 async function removePhoto(directory, filename) {
   if (filename) {
     await rm(join(directory, filename), { force: true });
   }
 }
 
+// Записує фото під унікальною назвою без перезапису наявного файла.
 async function writePhoto(directory, { buffer, extension }) {
   const filename = `${randomUUID()}.${extension}`;
   try {
@@ -145,6 +160,7 @@ async function writePhoto(directory, { buffer, extension }) {
   return filename;
 }
 
+// Читає збережене фото та визначає тип відповіді за його вмістом.
 async function loadPhoto(directory, filename) {
   if (!filename) {
     throw notFound('Photo not found.');
@@ -164,15 +180,13 @@ async function loadPhoto(directory, filename) {
   }
 }
 
+// Змінює посилання в транзакції й видаляє старий файл після її успіху.
 async function replacePhoto(database, directory, code, upload) {
   let filename;
   let previousFilename;
   try {
     await database.withEquipmentLock(code, true, async (item, transaction) => {
-      if (!item) {
-        throw notFound('Equipment not found.');
-      }
-      previousFilename = item.photo_filename;
+      previousFilename = requireEquipment(item).photo_filename;
       filename = await writePhoto(directory, upload);
       await transaction.setPhoto(filename);
     });
@@ -183,6 +197,7 @@ async function replacePhoto(database, directory, code, upload) {
   await removePhoto(directory, previousFilename);
 }
 
+// Перетворює рядок БД на публічний JSON позиції.
 function equipmentJson({ product_code, inventory_name, description, photo_filename }) {
   return {
     product_code,
@@ -192,14 +207,15 @@ function equipmentJson({ product_code, inventory_name, description, photo_filena
   };
 }
 
-async function requireEquipment(database, code) {
-  const equipment = await database.findEquipment(code);
+// Повертає знайдену позицію або формує 404.
+function requireEquipment(equipment) {
   if (!equipment) {
     throw notFound('Equipment not found.');
   }
   return equipment;
 }
 
+// Створює обробник 405 із заголовком Allow.
 function methodNotAllowed(methods) {
   return (_request, response) => {
     response.set('Allow', methods.join(', '));
@@ -207,10 +223,12 @@ function methodNotAllowed(methods) {
   };
 }
 
+// Екранує символи, що мають спеціальне значення в HTML.
 function escapeHtml(value) {
   return value.replace(/[&<>"']/g, (character) => htmlEntities[character]);
 }
 
+// Формує HTML результату пошуку з посиланням на фото за запитом.
 async function searchResult(database, { id, includePhoto }) {
   if (id === undefined && includePhoto === undefined) {
     return '';
@@ -220,7 +238,7 @@ async function searchResult(database, { id, includePhoto }) {
   }
 
   const code = requireProductCode(id);
-  const item = equipmentJson(await requireEquipment(database, code));
+  const item = equipmentJson(requireEquipment(await database.findEquipment(code)));
   const description = item.description ?? 'No description provided.';
   const photo = includePhoto === 'on' && item.photo_url
     ? `<p><a href="${escapeHtml(item.photo_url)}">View photo</a></p>`
@@ -233,6 +251,42 @@ async function searchResult(database, { id, includePhoto }) {
   </section>`;
 }
 
+// Збирає автономну сторінку Swagger UI зі специфікації та встановлених ресурсів.
+async function buildDocumentation() {
+  const directory = new URL('.', import.meta.resolve('swagger-ui-dist/package.json'));
+  const [spec, css, bundle, icon] = await Promise.all([
+    readFile(new URL('./openapi.yaml', import.meta.url), 'utf8'),
+    readFile(new URL('swagger-ui.css', directory), 'utf8'),
+    readFile(new URL('swagger-ui-bundle.js', directory), 'utf8'),
+    readFile(new URL('favicon-32x32.png', directory)),
+  ]);
+  const style = css.replace(/\/\*# sourceMappingURL=.*?\*\//g, '');
+  const script = bundle.replace(/<\/script/gi, '<\\/script');
+  const yaml = JSON.stringify(spec).replaceAll('<', '\\u003c');
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inventory Service API</title>
+  <link rel="icon" href="data:image/png;base64,${icon.toString('base64')}">
+  <style>body { margin: 0; } ${style}</style>
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script>${script}</script>
+  <script>
+    const ui = SwaggerUIBundle({ dom_id: '#swagger-ui', validatorUrl: null });
+    // Swagger UI використовує URL документа як базу для відносних адрес API.
+    ui.specActions.updateUrl(window.location.href);
+    ui.specActions.updateSpec(${yaml});
+    ui.specActions.updateLoadingStatus('success');
+  </script>
+</body>
+</html>`;
+}
+
+// Commander перевіряє адресу, порт і шлях до каталогу img.
 const program = new Command()
   .name('In-Store-Equipment-Inventory-Service')
   .description('A service to manage the inventory of in-store equipment.')
@@ -268,11 +322,14 @@ try {
   database = connectDatabase(process.env);
   await database.check();
 
+  // Створюємо сервер після перевірки каталогу і підключення до БД.
   const app = express();
   app.enable('case sensitive routing');
   app.enable('strict routing');
+  // JSON розбирається лише для PATCH після перевірки Content-Type.
   const parseJson = express.json({ limit: Infinity });
 
+  // Перевірка доступності таблиці виконується для кожного запиту.
   app.route('/health').get(async (_request, response) => {
     response.set('Cache-Control', 'no-store');
     try {
@@ -283,46 +340,41 @@ try {
     }
   }).all(methodNotAllowed(['GET', 'HEAD']));
 
+  // Повертаємо список позицій у форматі API.
   app.route('/equipment').get(async (_request, response) => {
     const equipment = await database.listEquipment();
     response.json(equipment.map(equipmentJson));
   }).all(methodNotAllowed(['GET', 'HEAD']));
 
+  // Читання, часткове оновлення та видалення окремої позиції.
   const equipmentRoute = app.route('/equipment/:id');
   equipmentRoute.get(async (request, response) => {
     const code = requireProductCode(request.params.id);
-    response.json(equipmentJson(await requireEquipment(database, code)));
+    response.json(equipmentJson(requireEquipment(await database.findEquipment(code))));
   }).patch((request, _response, next) => {
     requireProductCode(request.params.id);
     requireContentType(request, 'application/json');
     next();
   }, parseJson, async (request, response) => {
     const item = await database.updateEquipment(request.params.id, equipmentUpdate(request.body));
-    if (!item) {
-      throw notFound('Equipment not found.');
-    }
-    response.json(equipmentJson(item));
+    response.json(equipmentJson(requireEquipment(item)));
   }).delete(async (request, response) => {
     const code = requireProductCode(request.params.id);
+    // Файл можна видалити після підтвердження транзакції видалення позиції.
     const filename = await database.withEquipmentLock(code, true, async (item, transaction) => {
-      if (!item) {
-        throw notFound('Equipment not found.');
-      }
+      const { photo_filename } = requireEquipment(item);
       await transaction.deleteEquipment();
-      return item.photo_filename;
+      return photo_filename;
     });
     await removePhoto(photos, filename);
     response.status(204).end();
   }).all(methodNotAllowed(['GET', 'HEAD', 'PATCH', 'DELETE']));
 
+  // Блокування рядка захищає читання фото під час його заміни або видалення.
   app.route('/equipment/:id/photo').get(async (request, response) => {
     const code = requireProductCode(request.params.id);
-    const photo = await database.withEquipmentLock(code, false, async (item) => {
-      if (!item) {
-        throw notFound('Equipment not found.');
-      }
-      return loadPhoto(photos, item.photo_filename);
-    });
+    const photo = await database.withEquipmentLock(code, false, (item) =>
+      loadPhoto(photos, requireEquipment(item).photo_filename));
     response.type(photo.mediaType).send(photo.buffer);
   }).put(async (request, response) => {
     const code = requireProductCode(request.params.id);
@@ -331,6 +383,7 @@ try {
     response.status(204).end();
   }).all(methodNotAllowed(['GET', 'HEAD', 'PUT']));
 
+  // Вставляємо результат або повідомлення про помилку у форму пошуку.
   app.route('/search').get(async (request, response) => {
     const form = await readFile(searchForm, 'utf8');
     let result;
@@ -346,6 +399,7 @@ try {
     response.type('html').send(form.replace('<!-- search result -->', () => result));
   }).all(methodNotAllowed(['GET', 'HEAD']));
 
+  // Віддаємо форму і приймаємо multipart-запит для створення позиції.
   app.route('/register').get(async (_request, response) => {
     response.type('html').send(await readFile(registerForm, 'utf8'));
   }).post(async (request, response) => {
@@ -356,6 +410,7 @@ try {
     if (description !== null && typeof description !== 'string') {
       throw invalidInput('The description must be text.');
     }
+    // Якщо INSERT не вдасться, видаляємо щойно записаний файл.
     const upload = await readUpload(form);
     const filename = upload ? await writePhoto(photos, upload) : null;
     let item;
@@ -371,10 +426,19 @@ try {
     response.status(201).location(`/equipment/${code}`).json(equipmentJson(item));
   }).all(methodNotAllowed(['GET', 'HEAD', 'POST']));
 
+  // Express використовує GET для HEAD і прибирає тіло відповіді.
+  let documentation;
+  app.route('/docs').get(async (_request, response) => {
+    documentation ??= await buildDocumentation();
+    response.type('html').send(documentation);
+  }).all(methodNotAllowed(['GET', 'HEAD']));
+
+  // Невідомі шляхи потрапляють сюди після всіх оголошених маршрутів.
   app.use(() => {
     throw notFound();
   });
 
+  // Відображаємо помилки маршрутизації, парсингу та API в узгодженому JSON.
   app.use((error, _request, response, next) => {
     if (response.headersSent) {
       return next(error);
@@ -398,6 +462,7 @@ try {
     });
   });
 
+  // Починаємо приймати запити та закриваємо пул у разі помилки запуску.
   app.listen(port, host, (error) => {
     if (error) {
       console.error(`Could not listen on ${host}:${port}: ${error.message}`);

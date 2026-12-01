@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node main.js",
     "dev": "node --watch main.js",
-    "check": "node --check main.js && node --check db.js && node --check healthcheck.js && node --check src/config.js"
+    "check": "node --check main.js && node --check db.js && node --check healthcheck.js"
   },
   "repository": {
     "type": "git",
@@ -25,7 +25,7 @@
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "pg-promise": "^12.9.0",
-    "swagger-ui-express": "^5.0.1"
+    "swagger-ui-dist": "5.36.0"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"
