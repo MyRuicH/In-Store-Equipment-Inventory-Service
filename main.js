@@ -401,7 +401,8 @@ try {
 
   // Віддаємо форму і приймаємо multipart-запит для створення позиції.
   app.route('/register').get(async (_request, response) => {
-    response.type('html').send(await readFile(registerForm, 'utf8'));
+    const form = await readFile(registerForm, 'utf8');
+    response.type('html').send(form);
   }).post(async (request, response) => {
     const form = await readMultipart(request);
     const code = requireProductCode(formField(form, 'product_code'));

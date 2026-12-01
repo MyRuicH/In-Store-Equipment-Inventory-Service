@@ -4,6 +4,7 @@
 !main.js
 !db.js
 !healthcheck.js
+!openapi.yaml
 !src/
 !src/**
 !frontend/
