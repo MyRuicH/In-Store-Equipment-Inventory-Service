@@ -1,0 +1,402 @@
+openapi: 3.0.3
+info:
+  title: In-Store Equipment Inventory Service
+  version: 1.0.0
+  description: API contract for Part 2. Inventory operations and Swagger UI are planned for Part 3.
+servers:
+  - url: /
+x-routing-errors:
+  unknownPath:
+    status: 404
+    response: { $ref: '#/components/responses/NotFound' }
+  unsupportedMethod:
+    status: 405
+    response: { $ref: '#/components/responses/MethodNotAllowed' }
+paths:
+  /register:
+    get:
+      operationId: getRegistrationForm
+      summary: Open the registration form
+      responses:
+        '200':
+          description: Successful response
+          content:
+            text/html:
+              schema: { type: string }
+        '500': { $ref: '#/components/responses/InternalError' }
+    head:
+      operationId: getRegistrationFormHeaders
+      summary: Get headers for open the registration form
+      responses:
+        '200':
+          description: Successful response
+        '500':
+          description: Internal error
+    post:
+      operationId: registerEquipment
+      summary: Register equipment
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/Registration' }
+      responses:
+        '201':
+          description: Equipment registered
+          headers:
+            Location:
+              schema: { type: string, example: '/equipment/L01' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Equipment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMedia' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /search:
+    get:
+      operationId: searchEquipment
+      summary: Open the search form or find equipment
+      parameters:
+        - name: id
+          in: query
+          description: Omit to display the search form.
+          schema: { $ref: '#/components/schemas/ProductCode' }
+        - name: includePhoto
+          in: query
+          description: Requires id. Omit when the checkbox is unchecked.
+          schema: { type: string, enum: ['on'] }
+      responses:
+        '200':
+          description: Successful response
+          content:
+            text/html:
+              schema: { type: string }
+        '400':
+          description: Invalid input
+          content:
+            text/html:
+              schema: { type: string }
+        '404':
+          description: Resource not found
+          content:
+            text/html:
+              schema: { type: string }
+        '500': { $ref: '#/components/responses/InternalError' }
+    head:
+      operationId: searchEquipmentHeaders
+      summary: Get headers for open the search form or find equipment
+      parameters:
+        - name: id
+          in: query
+          description: Omit to display the search form.
+          schema: { $ref: '#/components/schemas/ProductCode' }
+        - name: includePhoto
+          in: query
+          description: Requires id. Omit when the checkbox is unchecked.
+          schema: { type: string, enum: ['on'] }
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid input
+        '404':
+          description: Resource not found
+        '500':
+          description: Internal error
+  /equipment:
+    get:
+      operationId: listEquipment
+      summary: List equipment
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EquipmentList' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    head:
+      operationId: listEquipmentHeaders
+      summary: Get headers for list equipment
+      responses:
+        '200':
+          description: Successful response
+        '500':
+          description: Internal error
+  /equipment/{id}:
+    parameters:
+      - $ref: '#/components/parameters/EquipmentId'
+    get:
+      operationId: getEquipment
+      summary: Get equipment by code
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Equipment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    head:
+      operationId: getEquipmentHeaders
+      summary: Get headers for get equipment by code
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid input
+        '404':
+          description: Resource not found
+        '500':
+          description: Internal error
+    patch:
+      operationId: updateEquipment
+      summary: Update equipment information
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EquipmentUpdate' }
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Equipment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMedia' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      operationId: deleteEquipment
+      summary: Delete equipment and its photo
+      responses:
+        '204':
+          description: Operation completed
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /equipment/{id}/photo:
+    parameters:
+      - $ref: '#/components/parameters/EquipmentId'
+    get:
+      operationId: getEquipmentPhoto
+      summary: View the equipment photo
+      responses:
+        '200':
+          description: Successful response
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    head:
+      operationId: getEquipmentPhotoHeaders
+      summary: Get headers for view the equipment photo
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid input
+        '404':
+          description: Resource not found
+        '500':
+          description: Internal error
+    put:
+      operationId: replaceEquipmentPhoto
+      summary: Create or replace the equipment photo
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/PhotoUpload' }
+      responses:
+        '204':
+          description: Operation completed
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMedia' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /docs:
+    get:
+      operationId: getDocumentation
+      summary: Open Swagger UI
+      responses:
+        '200':
+          description: Successful response
+          content:
+            text/html:
+              schema: { type: string }
+        '500': { $ref: '#/components/responses/InternalError' }
+    head:
+      operationId: getDocumentationHeaders
+      summary: Get headers for open Swagger UI
+      responses:
+        '200':
+          description: Successful response
+        '500':
+          description: Internal error
+  /health:
+    get:
+      operationId: getHealth
+      summary: Check HTTP and database readiness
+      responses:
+        '200':
+          description: Successful response
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: ['no-store'] }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+              example: { status: ok }
+        '503':
+          description: Database readiness check failed
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: ['no-store'] }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+              example: { status: unavailable }
+    head:
+      operationId: getHealthHeaders
+      summary: Get headers for check HTTP and database readiness
+      responses:
+        '200':
+          description: Successful response
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: ['no-store'] }
+        '503':
+          description: Database readiness check failed
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: ['no-store'] }
+components:
+  parameters:
+    EquipmentId:
+      name: id
+      in: path
+      required: true
+      description: Unique product code.
+      schema: { $ref: '#/components/schemas/ProductCode' }
+  schemas:
+    ProductCode:
+      type: string
+      pattern: '^[A-Z][0-9]{2}$'
+      example: L01
+    InventoryName:
+      type: string
+      minLength: 1
+      pattern: '\S'
+      example: Gaming laptop
+    Equipment:
+      type: object
+      required: [product_code, inventory_name, description, photo_url]
+      properties:
+        product_code: { $ref: '#/components/schemas/ProductCode' }
+        inventory_name: { $ref: '#/components/schemas/InventoryName' }
+        description: { type: string, nullable: true }
+        photo_url: { type: string, nullable: true, example: '/equipment/L01/photo' }
+    EquipmentList:
+      type: array
+      items: { $ref: '#/components/schemas/Equipment' }
+    Registration:
+      type: object
+      required: [product_code, inventory_name]
+      properties:
+        product_code: { $ref: '#/components/schemas/ProductCode' }
+        inventory_name: { $ref: '#/components/schemas/InventoryName' }
+        description: { type: string }
+        photo: { $ref: '#/components/schemas/Photo' }
+    EquipmentUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        inventory_name: { $ref: '#/components/schemas/InventoryName' }
+        description: { type: string, nullable: true }
+    Photo:
+      type: string
+      format: binary
+      description: JPEG or PNG, up to 5 MiB.
+    PhotoUpload:
+      type: object
+      required: [photo]
+      properties:
+        photo: { $ref: '#/components/schemas/Photo' }
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok, unavailable] }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+  responses:
+    BadRequest:
+      description: Invalid input
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error: { code: INVALID_INPUT, message: "Invalid input" }
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error: { code: NOT_FOUND, message: "Resource not found" }
+    Conflict:
+      description: Product code already exists
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error: { code: DUPLICATE_CODE, message: "Product code already exists" }
+    TooLarge:
+      description: Photo exceeds 5 MiB
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error: { code: PHOTO_TOO_LARGE, message: "Photo exceeds 5 MiB" }
+    UnsupportedMedia:
+      description: Unsupported request or photo format
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error: { code: UNSUPPORTED_MEDIA_TYPE, message: "Unsupported request or photo format" }
+    InternalError:
+      description: Internal server error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error: { code: INTERNAL_ERROR, message: "Internal server error" }
+    MethodNotAllowed:
+      description: Method not supported for this path
+      headers:
+        Allow:
+          schema: { type: string, example: 'GET, HEAD, PATCH, DELETE' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error: { code: METHOD_NOT_ALLOWED, message: "Method not supported for this path" }
