@@ -41,6 +41,25 @@ export function connectDatabase(env) {
       VALUES ($1, $2, $3, $4)
       RETURNING product_code, inventory_name, description, photo_filename
     `, [code, name, description, filename]),
+    updateEquipment: (code, fields) => db.oneOrNone(`
+      UPDATE public.equipment
+      SET inventory_name = COALESCE($2, inventory_name),
+          description = CASE WHEN $3::boolean THEN $4::text ELSE description END
+      WHERE product_code = $1
+      RETURNING product_code, inventory_name, description, photo_filename
+    `, [code, fields.inventory_name ?? null, Object.hasOwn(fields, 'description'), fields.description ?? null]),
+    withEquipmentLock: (code, exclusive, operation) => db.tx(async (transaction) => {
+      const lock = exclusive ? 'FOR UPDATE' : 'FOR SHARE';
+      const item = await transaction.oneOrNone(`
+        SELECT photo_filename FROM public.equipment WHERE product_code = $1 ${lock}
+      `, [code]);
+      return operation(item, {
+        setPhoto: (filename) => transaction.none(`
+          UPDATE public.equipment SET photo_filename = $2 WHERE product_code = $1
+        `, [code, filename]),
+        deleteEquipment: () => transaction.none('DELETE FROM public.equipment WHERE product_code = $1', [code]),
+      });
+    }),
     close: () => pgp.end(),
   };
 }

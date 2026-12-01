@@ -60,6 +60,23 @@ function requireContentType(request, expected) {
   }
 }
 
+function equipmentUpdate(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw invalidInput('Send a JSON object with an inventory_name or description.');
+  }
+  const keys = Object.keys(body);
+  if (!keys.length || keys.some((key) => key !== 'inventory_name' && key !== 'description')) {
+    throw invalidInput('Send only inventory_name and/or description.');
+  }
+  if (Object.hasOwn(body, 'inventory_name')) {
+    body.inventory_name = requireInventoryName(body.inventory_name);
+  }
+  if (Object.hasOwn(body, 'description') && body.description !== null && typeof body.description !== 'string') {
+    throw invalidInput('The description must be text or null.');
+  }
+  return body;
+}
+
 async function readMultipart(request) {
   requireContentType(request, 'multipart/form-data');
   const formRequest = new Request('http://localhost', {
@@ -126,6 +143,44 @@ async function writePhoto(directory, { buffer, extension }) {
     throw error;
   }
   return filename;
+}
+
+async function loadPhoto(directory, filename) {
+  if (!filename) {
+    throw notFound('Photo not found.');
+  }
+  try {
+    const buffer = await readFile(join(directory, filename));
+    const format = photoFormat(buffer);
+    if (!format) {
+      throw new Error('Stored photo has an invalid format.');
+    }
+    return { buffer, mediaType: format.mediaType };
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      throw notFound('Photo not found.');
+    }
+    throw error;
+  }
+}
+
+async function replacePhoto(database, directory, code, upload) {
+  let filename;
+  let previousFilename;
+  try {
+    await database.withEquipmentLock(code, true, async (item, transaction) => {
+      if (!item) {
+        throw notFound('Equipment not found.');
+      }
+      previousFilename = item.photo_filename;
+      filename = await writePhoto(directory, upload);
+      await transaction.setPhoto(filename);
+    });
+  } catch (error) {
+    await removePhoto(directory, filename);
+    throw error;
+  }
+  await removePhoto(directory, previousFilename);
 }
 
 function equipmentJson({ product_code, inventory_name, description, photo_filename }) {
@@ -214,6 +269,10 @@ try {
   await database.check();
 
   const app = express();
+  app.enable('case sensitive routing');
+  app.enable('strict routing');
+  const parseJson = express.json({ limit: Infinity });
+
   app.route('/health').get(async (_request, response) => {
     response.set('Cache-Control', 'no-store');
     try {
@@ -233,7 +292,44 @@ try {
   equipmentRoute.get(async (request, response) => {
     const code = requireProductCode(request.params.id);
     response.json(equipmentJson(await requireEquipment(database, code)));
-  }).all(methodNotAllowed(['GET', 'HEAD']));
+  }).patch((request, _response, next) => {
+    requireProductCode(request.params.id);
+    requireContentType(request, 'application/json');
+    next();
+  }, parseJson, async (request, response) => {
+    const item = await database.updateEquipment(request.params.id, equipmentUpdate(request.body));
+    if (!item) {
+      throw notFound('Equipment not found.');
+    }
+    response.json(equipmentJson(item));
+  }).delete(async (request, response) => {
+    const code = requireProductCode(request.params.id);
+    const filename = await database.withEquipmentLock(code, true, async (item, transaction) => {
+      if (!item) {
+        throw notFound('Equipment not found.');
+      }
+      await transaction.deleteEquipment();
+      return item.photo_filename;
+    });
+    await removePhoto(photos, filename);
+    response.status(204).end();
+  }).all(methodNotAllowed(['GET', 'HEAD', 'PATCH', 'DELETE']));
+
+  app.route('/equipment/:id/photo').get(async (request, response) => {
+    const code = requireProductCode(request.params.id);
+    const photo = await database.withEquipmentLock(code, false, async (item) => {
+      if (!item) {
+        throw notFound('Equipment not found.');
+      }
+      return loadPhoto(photos, item.photo_filename);
+    });
+    response.type(photo.mediaType).send(photo.buffer);
+  }).put(async (request, response) => {
+    const code = requireProductCode(request.params.id);
+    const upload = await readUpload(await readMultipart(request), true);
+    await replacePhoto(database, photos, code, upload);
+    response.status(204).end();
+  }).all(methodNotAllowed(['GET', 'HEAD', 'PUT']));
 
   app.route('/search').get(async (request, response) => {
     const form = await readFile(searchForm, 'utf8');
@@ -285,6 +381,12 @@ try {
     }
     if (error instanceof URIError && error.status === 400) {
       error = invalidInput('Invalid URL parameter.');
+    }
+    if (['entity.parse.failed', 'request.aborted', 'request.size.invalid'].includes(error.type)) {
+      error = invalidInput('Invalid JSON request body.');
+    }
+    if (['charset.unsupported', 'encoding.unsupported'].includes(error.type)) {
+      error = unsupportedMedia('Unsupported JSON charset or content encoding.');
     }
     if (error instanceof ApiError) {
       const { status, code, message } = error;
