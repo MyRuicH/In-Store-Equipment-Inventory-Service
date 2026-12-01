@@ -1,6 +1,8 @@
-import { mkdir, readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { isIP } from 'node:net';
-import { normalize, parse, sep } from 'node:path';
+import { join, normalize, parse, sep } from 'node:path';
+import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { Command, InvalidArgumentError } from 'commander';
 import express from 'express';
@@ -8,8 +10,14 @@ import { connectDatabase } from './db.js';
 
 const photosDirectory = fileURLToPath(new URL('./img', import.meta.url));
 const searchForm = new URL('./frontend/SearchForm.html', import.meta.url);
+const registerForm = new URL('./frontend/RegisterForm.html', import.meta.url);
 const productCodePattern = /^[A-Z][0-9]{2}$/;
 const htmlEntities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const photoLimit = 5 * 1024 * 1024;
+const photoFormats = [
+  { signature: Buffer.from([0xff, 0xd8, 0xff]), extension: 'jpg', mediaType: 'image/jpeg' },
+  { signature: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), extension: 'png', mediaType: 'image/png' },
+];
 
 class ApiError extends Error {
   constructor(status, code, message) {
@@ -27,11 +35,97 @@ function notFound(message = 'Resource not found') {
   return new ApiError(404, 'NOT_FOUND', message);
 }
 
+function unsupportedMedia(message = 'Unsupported request or photo format') {
+  return new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE', message);
+}
+
 function requireProductCode(code) {
   if (typeof code !== 'string' || !productCodePattern.test(code)) {
     throw invalidInput('Use a product code such as L01.');
   }
   return code;
+}
+
+function requireInventoryName(value) {
+  if (typeof value !== 'string' || !value.trim()) {
+    throw invalidInput('Inventory name is required.');
+  }
+  return value.trim();
+}
+
+function requireContentType(request, expected) {
+  const contentType = request.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase();
+  if (contentType !== expected) {
+    throw unsupportedMedia(`Use ${expected}.`);
+  }
+}
+
+async function readMultipart(request) {
+  requireContentType(request, 'multipart/form-data');
+  const formRequest = new Request('http://localhost', {
+    method: request.method,
+    headers: { 'Content-Type': request.get('Content-Type') },
+    body: Readable.toWeb(request),
+    duplex: 'half',
+  });
+  try {
+    return await formRequest.formData();
+  } catch {
+    throw invalidInput('Invalid multipart form data.');
+  }
+}
+
+function formField(form, name) {
+  const fields = form.getAll(name);
+  if (fields.length > 1) {
+    throw invalidInput(`Send only one ${name} field.`);
+  }
+  return fields[0];
+}
+
+function photoFormat(buffer) {
+  return photoFormats.find(({ signature }) => buffer.subarray(0, signature.length).equals(signature));
+}
+
+async function readUpload(form, required = false) {
+  const file = formField(form, 'photo');
+  if (file === undefined || (file instanceof File && file.name === '' && file.size === 0)) {
+    if (required) {
+      throw invalidInput('A photo file is required.');
+    }
+    return;
+  }
+  if (!(file instanceof File)) {
+    throw invalidInput('The photo field must contain a file.');
+  }
+  if (file.size > photoLimit) {
+    throw new ApiError(413, 'PHOTO_TOO_LARGE', 'Photo exceeds 5 MiB');
+  }
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const format = photoFormat(buffer);
+  if (!format) {
+    throw unsupportedMedia('Upload a JPEG or PNG photo.');
+  }
+  return { buffer, extension: format.extension };
+}
+
+async function removePhoto(directory, filename) {
+  if (filename) {
+    await rm(join(directory, filename), { force: true });
+  }
+}
+
+async function writePhoto(directory, { buffer, extension }) {
+  const filename = `${randomUUID()}.${extension}`;
+  try {
+    await writeFile(join(directory, filename), buffer, { flag: 'wx' });
+  } catch (error) {
+    if (error.code !== 'EEXIST') {
+      await removePhoto(directory, filename);
+    }
+    throw error;
+  }
+  return filename;
 }
 
 function equipmentJson({ product_code, inventory_name, description, photo_filename }) {
@@ -155,6 +249,31 @@ try {
     }
     response.type('html').send(form.replace('<!-- search result -->', () => result));
   }).all(methodNotAllowed(['GET', 'HEAD']));
+
+  app.route('/register').get(async (_request, response) => {
+    response.type('html').send(await readFile(registerForm, 'utf8'));
+  }).post(async (request, response) => {
+    const form = await readMultipart(request);
+    const code = requireProductCode(formField(form, 'product_code'));
+    const name = requireInventoryName(formField(form, 'inventory_name'));
+    const description = formField(form, 'description') ?? null;
+    if (description !== null && typeof description !== 'string') {
+      throw invalidInput('The description must be text.');
+    }
+    const upload = await readUpload(form);
+    const filename = upload ? await writePhoto(photos, upload) : null;
+    let item;
+    try {
+      item = await database.createEquipment({ code, name, description, filename });
+    } catch (error) {
+      await removePhoto(photos, filename);
+      if (error.code === '23505' && error.constraint === 'equipment_product_code_unique') {
+        throw new ApiError(409, 'DUPLICATE_CODE', 'Product code already exists');
+      }
+      throw error;
+    }
+    response.status(201).location(`/equipment/${code}`).json(equipmentJson(item));
+  }).all(methodNotAllowed(['GET', 'HEAD', 'POST']));
 
   app.use(() => {
     throw notFound();

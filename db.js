@@ -36,6 +36,11 @@ export function connectDatabase(env) {
       FROM public.equipment
       WHERE product_code = $1
     `, [code]),
+    createEquipment: ({ code, name, description, filename }) => db.one(`
+      INSERT INTO public.equipment (product_code, inventory_name, description, photo_filename)
+      VALUES ($1, $2, $3, $4)
+      RETURNING product_code, inventory_name, description, photo_filename
+    `, [code, name, description, filename]),
     close: () => pgp.end(),
   };
 }

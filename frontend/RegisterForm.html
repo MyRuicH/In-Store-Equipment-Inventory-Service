@@ -1,17 +1,23 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Inventory Registration</title>
+</head>
 
 <body>
 
-  <h2>Inventory Registration</h2>
+  <h1>Inventory Registration</h1>
 
   <form method="post" action="/register" enctype="multipart/form-data">
-    <label for="note_name_input">Name:</label><br>
-    <input type="text" id="inventory_name" name="inventory_name"><br><br>
-    <label for="note_input">Description:</label><br>
+    <label for="product_code">Product code (e.g. L01):</label><br>
+    <input type="text" id="product_code" name="product_code" pattern="[A-Z][0-9]{2}" required><br><br>
+    <label for="inventory_name">Name:</label><br>
+    <input type="text" id="inventory_name" name="inventory_name" required><br><br>
+    <label for="description">Description:</label><br>
     <textarea id="description" name="description" rows="4" cols="50"></textarea><br><br>
-    <label for="photo">Photo:</label><br>
-    <input type="file" id="photo" name="photo"><br><br>
+    <label for="photo">Photo (optional, JPEG or PNG, up to 5 MiB):</label><br>
+    <input type="file" id="photo" name="photo" accept="image/jpeg,image/png"><br><br>
     <button type="submit">Register</button>
   </form>
 
