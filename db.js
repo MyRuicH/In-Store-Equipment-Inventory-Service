@@ -25,6 +25,7 @@ export function connectDatabase(env) {
     query_timeout: 2000,
   });
 
+  
   return {
     // Перевіряє доступ до таблиці без читання її записів.
     check: () => db.none('SELECT 1 FROM public.equipment LIMIT 0'),

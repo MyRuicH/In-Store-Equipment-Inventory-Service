@@ -8,6 +8,7 @@ import { Command, InvalidArgumentError } from 'commander';
 import express from 'express';
 import { connectDatabase } from './db.js';
 
+
 const photosDirectory = fileURLToPath(new URL('./img', import.meta.url));
 const searchForm = new URL('./frontend/SearchForm.html', import.meta.url);
 const registerForm = new URL('./frontend/RegisterForm.html', import.meta.url);
